@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settlement discovery engine</title>
+<style>
+:root{--ink:#17252b;--mute:#53656d;--line:#d3dcdf;--bg:#f5f7f7;--accent:#0b5c75;--bar:#2b7c98}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:28px 18px 60px}h1{font-size:1.7rem;line-height:1.2;margin:0 0 8px}h2{font-size:1.15rem;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}.mute{color:var(--mute);font-size:.92rem}
+section{background:#fff;border:1px solid var(--line);border-radius:8px;padding:18px;margin-top:18px}
+textarea{width:100%;min-height:110px;font:14px/1.4 ui-monospace,monospace;padding:10px;border:1px solid #87979e;border-radius:6px}
+button,.file{font:inherit;padding:9px 15px;border:1px solid var(--accent);border-radius:6px;background:#fff;color:var(--accent);cursor:pointer;display:inline-block}
+button.main{background:var(--accent);color:#fff}button:disabled{opacity:.5;cursor:default}:focus-visible,.file:focus-within{outline:3px solid #e09b2d;outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}.file input{position:absolute;opacity:0;width:1px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid var(--line)}th{white-space:nowrap}
+td.n{font-variant-numeric:tabular-nums}.bar{height:9px;background:var(--bar);border-radius:2px;margin-top:4px}
+input[type=number]{width:58px;font:inherit;padding:4px}q{color:var(--mute)}#msg{min-height:1.5em;margin:10px 0 0}
+.stats{display:flex;flex-wrap:wrap;gap:10px 28px}.stats b{display:block;font-size:1.4rem}[hidden]{display:none!important}
+</style></head><body><main>
+<h1>Why do shared expenses stay unsettled?</h1>
+<p>Load public comments about splitting expenses. The AI tags each one, and plain code checks its quotes, counts the reasons and ranks where to look next.</p>
+
+<section><h2>1. Load comments</h2>
+<p class="mute">Use our collected set, or your own CSV with a <b>text</b> column. Optional columns: id, source, link, date, market. Up to 300 comments, 3,000 characters each. Remove names and phone numbers first. Text is sent to an AI service, which may use it to improve its products.</p>
+<textarea id="csv" aria-label="CSV data" placeholder="id,source,link,text"></textarea>
+<div class="row"><button id="sample">Load our data</button><label class="file">Choose CSV<input type="file" id="file" accept=".csv,text/csv"></label><button class="main" id="run">Analyse comments</button><button id="again" hidden>Retry failed comments</button></div>
+<p id="msg" role="status"></p></section>
+
+<div id="out" hidden>
+<section><h2>2. What this sample contains</h2><div class="stats" id="stats"></div><p class="mute" id="bias" style="margin-top:12px"></p></section>
+<section><h2>3. Reasons, ranked as opportunities</h2>
+<p class="mute">Evidence: experience counts 1 and opinion 0.5, with at most 2 points per discussion thread so one post cannot dominate. Effect and Solvable are your judgement from 1 to 5. Score = evidence × effect × solvable.</p>
+<div class="scroll"><table><thead><tr><th>Reason</th><th>Comments</th><th>Threads</th><th>Tied to late payment</th><th>Evidence</th><th>Effect on 7 days</th><th>Solvable in brief</th><th>Score</th></tr></thead><tbody id="rank"></tbody></table></div></section>
+<section><h2>4. Reasons by group type</h2><div class="scroll"><table id="cross"></table></div></section>
+<section><h2>5. Every comment and its tags</h2><div class="row" style="margin:0 0 10px"><button id="dl">Download results CSV</button></div>
+<div class="scroll"><table><thead><tr><th>id</th><th>Comment</th><th>Reasons and proof</th><th>Context</th></tr></thead><tbody id="items"></tbody></table></div></section>
+</div></main>
+<script>
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),nice=s=>{s=String(s).replace(/_/g,' ');return s[0].toUpperCase()+s.slice(1)};
+let rows=[],judge={};
+function parse(t){const o=[];let r=[],f='',q=false;t=t.replace(/^\uFEFF/,'');for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}else if(c=='"'&&f=='')q=true;else if(c==','){r.push(f);f=''}else if(c=='\n'){r.push(f.replace(/\r$/,''));o.push(r);r=[];f=''}else f+=c}if(f||r.length){r.push(f.replace(/\r$/,''));o.push(r)}return o.filter(x=>x.some(y=>y.trim()))}
+const cell=v=>{v=String(v??'');if(/^[=+\-@\t]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'},csv=(h,d)=>[h.join(','),...d.map(r=>h.map(k=>cell(r[k])).join(','))].join('\n');
+$('sample').onclick=async()=>{try{const d=await(await fetch('data.json')).json();$('csv').value=csv(['id','source','date','market','link','text'],d);$('msg').textContent=d.length+' comments loaded. Press Analyse.'}catch{$('msg').textContent='Could not load the data. Refresh and try again.'}};
+$('file').onchange=async ev=>{const f=ev.target.files[0];if(f){$('csv').value=await f.text();$('msg').textContent=f.name+' loaded. Press Analyse.'}};
+$('run').onclick=async()=>{
+ const p=parse($('csv').value),h=(p.shift()||[]).map(x=>x.trim().toLowerCase());
+ if(!h.includes('text')||!p.length){$('msg').textContent='Load some data first. The first row needs a column called text.';return}
+ if(p.length>300){$('msg').textContent='Please use 300 comments or fewer.';return}
+ const seen=new Set();let dup=0;const data=[];
+ p.forEach((r,i)=>{const d=Object.fromEntries(h.map((k,j)=>[k,(r[j]||'').trim()]));if(!d.text)return;const key=d.text.toLowerCase();if(seen.has(key)){dup++;return}seen.add(key);d.label=d.id||String(i+1);d.id=String(i+1);data.push(d)});
+ const long=data.filter(d=>d.text.length>3000);if(long.length){$('msg').textContent='Shorten these comments to 3,000 characters: '+long.map(d=>d.label).join(', ');return}
+ rows=data.map(d=>({...d,tag:null}));await analyse(dup)};
+$('again').onclick=()=>analyse(0);
+const wait=ms=>new Promise(f=>setTimeout(f,ms));
+async function ask(b,note){for(let n=0;;n++){let j={},code=0;
+  try{const r=await fetch('/api/analyze',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({items:b.map(({id,source,text})=>({id,source,text}))})});code=r.status;j=await r.json();if(r.ok)return j.results}catch{j.error||='Connection problem.'}
+  if(n==3||![0,429,503,504].includes(code))throw Error(j.error||'Something went wrong.');
+  const s=[5,15,30][n];$('msg').textContent=`${note} The AI service is busy. Trying again in ${s} seconds.`;await wait(s*1000)}}
+async function analyse(dup){
+ $('run').disabled=$('again').disabled=true;$('again').hidden=true;let bad='';const todo=rows.filter(r=>!r.tag||r.tag.error);
+ for(let i=0;i<todo.length;i+=10){if(i)await wait(4500);const b=todo.slice(i,i+10),note=`Reading ${i+1} to ${i+b.length} of ${todo.length}.`;$('msg').textContent=note;
+  try{const m=new Map((await ask(b,note)).map(x=>[x.id,x]));b.forEach(r=>r.tag=m.get(r.id)||{error:'No result returned'})}
+  catch(e){bad=e.message;b.forEach(r=>r.tag={error:e.message})}}
+ const fail=rows.filter(r=>r.tag.error).length;$('run').disabled=$('again').disabled=false;$('again').hidden=!fail;
+ $('msg').textContent=`${rows.length-fail} analysed`+(dup?`, ${dup} duplicates skipped`:'')+(fail?`, ${fail} failed. ${bad} Press Retry failed comments in a few minutes. Finished ones are kept.`:'.');if(rows.length>fail)draw();else $('out').hidden=true}
+function draw(){
+ const ok=rows.filter(r=>!r.tag.error),rel=ok.filter(r=>r.tag.relevant),n=f=>rel.filter(f).length;
+ const thread=r=>r.link&&!/play\.google|apps\.apple/.test(r.link)?r.link:'item-'+r.id;
+ const quick=n(r=>['on_the_spot','within_7_days'].includes(r.tag.settle_speed)),slow=n(r=>['longer_than_7_days','still_open'].includes(r.tag.settle_speed)),none=n(r=>!r.tag.reasons.length),drop=ok.reduce((a,r)=>a+r.tag.dropped,0),cnt={};rel.forEach(r=>cnt[thread(r)]=(cnt[thread(r)]||0)+1);const top=Math.max(0,...Object.values(cnt));
+ $('stats').innerHTML=[[ok.length,'analysed'],[rel.length,'relevant'],[quick,'settled quickly'],[slow,'slow or still open'],[none,'no reason stated'],[drop,'unproven tags removed']].map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join('');
+ $('bias').textContent=`These are shares of the comments collected, not of all users. People post more when something goes wrong, and ${quick} of ${rel.length} relevant comments describe quick settling. The largest single thread supplies ${top} of ${rel.length}. Interviews must test these findings.`;
+ const R={};rel.forEach(r=>r.tag.reasons.forEach(x=>{const o=R[x.reason]??={c:0,d:0,t:{}};o.c++;if(x.tied_to_delay)o.d++;const k=thread(r);o.t[k]=Math.min(2,(o.t[k]||0)+(r.tag.evidence_type=='experience'?1:.5))}));
+ const list=Object.entries(R).map(([k,o])=>{const j=judge[k]??={e:3,s:3},ev=Object.values(o.t).reduce((a,b)=>a+b,0);return{k,c:o.c,d:o.d,t:Object.keys(o.t).length,ev,j,score:ev*j.e*j.s}}).sort((a,b)=>b.score-a.score),mx=Math.max(1,...list.map(x=>x.score));
+ $('rank').innerHTML=list.map(x=>`<tr><td>${nice(x.k)}</td><td class="n">${x.c}</td><td class="n">${x.t}</td><td class="n">${x.d}</td><td class="n">${x.ev}</td>${['e','s'].map(f=>`<td><input type="number" min="1" max="5" value="${x.j[f]}" data-k="${x.k}" data-f="${f}" aria-label="${nice(x.k)} ${f=='e'?'effect':'solvable'}"></td>`).join('')}<td class="n" style="min-width:120px">${x.score}<div class="bar" style="width:${100*x.score/mx}%"></div></td></tr>`).join('')||'<tr><td colspan="8">No stated reasons found.</td></tr>';
+ const gs=[...new Set(rel.map(r=>r.tag.group_type))];$('cross').innerHTML='<thead><tr><th>Reason</th>'+gs.map(g=>`<th>${nice(g)}</th>`).join('')+'</tr></thead><tbody>'+list.map(x=>`<tr><td>${nice(x.k)}</td>`+gs.map(g=>`<td class="n">${n(r=>r.tag.group_type==g&&r.tag.reasons.some(y=>y.reason==x.k))}</td>`).join('')+'</tr>').join('')+'</tbody>';
+ $('items').innerHTML=rows.map(r=>{const t=r.tag;return `<tr><td>${esc(r.label)}</td><td style="min-width:260px">${esc(r.text.length>260?r.text.slice(0,260)+'…':r.text)}</td>`+(t.error?`<td colspan="2">Failed: ${esc(t.error)}</td>`:`<td style="min-width:220px">${t.relevant?t.reasons.map(x=>`<b>${nice(x.reason)}</b>${x.tied_to_delay?'':' (not linked to late payment)'}<br><q>${esc(x.quote)}</q>`).join('<br>')||'No reason stated':'Not relevant'}</td><td style="min-width:180px">${nice(t.group_type)} group<br>Stage: ${nice(t.stage)}<br>Speed: ${nice(t.settle_speed)}${t.speed_quote?` <q>${esc(t.speed_quote)}</q>`:''}<br>Method: ${nice(t.settle_method)}${t.method_quote?` <q>${esc(t.method_quote)}</q>`:''}<br>${nice(t.evidence_type)}, ${t.confidence} confidence</td>`)+'</tr>'}).join('');
+ $('out').hidden=false}
+$('rank').onchange=ev=>{const d=ev.target.dataset;judge[d.k][d.f]=Math.min(5,Math.max(1,+ev.target.value||3));draw()};
+$('dl').onclick=()=>{const K=['relevant','group_type','stage','settle_speed','speed_quote','settle_method','method_quote','writer_role','evidence_type','confidence','unmet_need'],d=rows.map(r=>({id:r.label,source:r.source,link:r.link,text:r.text,...Object.fromEntries(K.map(k=>[k,r.tag[k]])),reasons:(r.tag.reasons||[]).map(x=>x.reason).join('; '),tied_to_delay:(r.tag.reasons||[]).map(x=>x.tied_to_delay).join('; '),quotes:(r.tag.reasons||[]).map(x=>x.quote).join(' | '),error:r.tag.error||''}));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+csv(['id','source','link','text',...K,'reasons','tied_to_delay','quotes','error'],d)],{type:'text/csv'}));a.download='engine_results.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+</script></body></html>
