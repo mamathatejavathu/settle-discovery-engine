@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open tabs: why shared expenses stay unsettled</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5fb,#11132a);--fg:light-dark(#1b1d3a,#e8e9f8);--card:light-dark(#fff,#1b1e3d);--line:light-dark(#c9cce3,#3b3f6b);--a:light-dark(#3730a3,#b4b0ff);--h:light-dark(#b45309,#fbbf6a)}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif}
+main,nav{max-width:860px;margin:auto;padding:0 20px}nav{display:flex;flex-wrap:wrap;gap:16px;padding-top:16px}
+a{color:var(--a)}h1,h2{font-family:Georgia,serif;line-height:1.2}h1{font-size:2.3rem;margin:48px 0 12px}h2{margin-top:56px;border-top:3px solid var(--h);padding-top:12px}
+.stats{display:flex;flex-wrap:wrap;gap:32px}.stats b{display:block;font:2.4rem Georgia,serif;color:var(--h)}
+button,select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:6px 10px;cursor:pointer}
+.bar{display:grid;grid-template-columns:minmax(140px,240px) 1fr 30px;gap:10px;width:100%;text-align:left;margin:4px 0;align-items:center}
+.bar i{display:block;height:14px;background:var(--a)}
+blockquote,details{background:var(--card);margin:8px 0;padding:10px 14px;border-left:4px solid var(--a)}summary{cursor:pointer;font-weight:600}
+.x{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left}
+</style></head><body>
+<nav><b>Open tabs</b><a href="#reasons">Reasons</a><a href="#questions">Nine questions</a><a href="#survey">Survey</a><a href="#comments">Comments</a><a href="run.html">Run the engine</a></nav>
+<main>
+<h1>The app keeps count, but the group still has to close the tab</h1>
+<p>A student study of why shared expenses stay unsettled past 7 days, using public comments and a small survey.</p>
+<div class="stats"><div><b id="n">…</b>comments collected</div><div><b id="r">…</b>relevant ones naming a reason</div><div><b>11</b>survey responses</div><div><b>5 of 11</b>not settled within 7 days</div></div>
+<h2>How a comment becomes evidence</h2>
+<p>The AI tags each comment with group, stage, speed and reason. Code checks the quoted proof, counts reasons and ranks them. A person judges how much each reason affects the 7-day goal.</p>
+<h2 id="reasons">Reasons people give</h2><p>Choose a reason to read its comments. Counts show what exists, not how common it is.</p><div id="bars"></div><div id="quotes" aria-live="polite"></div>
+<h2 id="questions">Nine discovery questions</h2><div id="qa"></div>
+<h2 id="survey">What the survey adds</h2><div class="x"><table>
+<tr><th>Finding</th><th>Responses of 11</th></tr><tr><td>Waiting to settle several dues together</td><td>4</td></tr><tr><td>Forgot</td><td>4</td></tr><tr><td>Paid or settled, but the record did not show it</td><td>4</td></tr><tr><td>Unsure the amount was final</td><td>1</td></tr></table></div>
+<p>No public comment was tagged with netting or forgetting, so the two sources do not yet agree.</p>
+<h2 id="comments">Every comment</h2><label>Source <select id="src"><option value="">All</option><option>Play Store</option><option>Reddit</option></select></label><div id="all"></div>
+<h2>Limits and checks still to do</h2>
+<ul><li>The sample is very small and not representative.</li><li>People rarely post when money comes back on time.</li><li>Hand-labelled agreement has not been measured yet.</li><li>For review: comment 2 asks for payment confirmation but was marked irrelevant. Comment 1 mentions an SSN, so it may not be from India.</li></ul>
+<p>Not connected to Splitwise. No automated reminders, rewards or payment changes are proposed.</p>
+</main>
+<script>
+const $=i=>document.getElementById(i),el=(p,t,v)=>{const e=document.createElement(t);if(v!==undefined)e.textContent=v;p.append(e);return e};
+function csv(s){const out=[[]];let f='',q=false;s=s.replace(/^\uFEFF/,'').replace(/\r/g,'');
+for(let i=0;i<s.length;i++){const c=s[i];if(q){if(c=='"'){if(s[i+1]=='"'){f+='"';i++}else q=false}else f+=c}else if(c=='"')q=true;else if(c==','){out.at(-1).push(f);f=''}else if(c=='\n'){out.at(-1).push(f);f='';out.push([])}else f+=c}
+if(f||out.at(-1).length)out.at(-1).push(f);const h=out.shift();return out.filter(r=>r.length>1).map(r=>Object.fromEntries(h.map((k,i)=>[k,r[i]||''])))}
+const quote=(p,x)=>{const b=el(p,'blockquote',x.text);const m=el(el(b,'div'),'small',`#${x.id}, ${x.source}. `);if(/^https:\/\//.test(x.link)){const a=el(m,'a','Source');a.href=x.link}};
+const Q=[["Why add expenses, and what next?","Mainly to remember who paid and split common costs. Few comments say what they expect next.","11, 15"],["What happens between adding and settling?","Costs pile up and are added in batches; some people then have to ask.","3, 6"],["Why days for some and months for others?","Quick comments describe splitting on the spot. Slow ones describe awkwardness, avoidance or waiting.","7, 8, 13"],["How do people settle, and then what?","UPI or a QR code appears. What they record afterwards is rarely described.","6, 8"],["Who pays first, who settles last?","Several writers paid first. Too little evidence on who settles last.","5, 6, 13"],["What do they doubt?","Unfair shares and usage, more than the sum itself.","9, 17"],["What do they say about money owed?","Some feel awkward asking; others advise being direct.","12, 13, 14"],["How do group types differ?","Too few comments per group to compare.","none"],["What needs recur?","Fewer limits on adding expenses and reliable payment status.","1, 2, 3, 4"]];
+Q.forEach(([q,a,ids])=>{const d=el($('qa'),'details');el(d,'summary',q);el(d,'p',a);el(d,'small','Comments: '+ids)});
+fetch('results.csv').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{
+ const rows=csv(t),rel=rows.filter(x=>x.relevant.toUpperCase()=='TRUE'),list=x=>x.reasons.split(';').map(s=>s.trim()).filter(Boolean);
+ $('n').textContent=rows.length;$('r').textContent=rel.filter(x=>list(x).length).length+' of '+rel.length;
+ const c={};rel.forEach(x=>list(x).forEach(k=>(c[k]??=[]).push(x)));
+ const all=Object.entries(c).sort((a,b)=>b[1].length-a[1].length),max=all[0]?.[1].length||1;
+ all.forEach(([k,v])=>{const b=el($('bars'),'button');b.className='bar';const name=k.replaceAll('_',' ');el(b,'span',name);el(el(b,'span'),'i').style.width=v.length/max*100+'%';el(b,'span',v.length);
+  b.onclick=()=>{$('quotes').textContent='';el($('quotes'),'h3',name);v.forEach(x=>quote($('quotes'),x))}});
+ const show=()=>{$('all').textContent='';rows.filter(x=>!$('src').value||x.source==$('src').value).forEach(x=>quote($('all'),x))};
+ $('src').onchange=show;show();
+}).catch(()=>{$('bars').textContent='The results file did not load. Check that results.csv is next to this page.'});
+</script></body></html>
